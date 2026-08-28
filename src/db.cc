@@ -25,6 +25,43 @@ using namespace std;
 using namespace boost::filesystem;
 
 namespace Astroid {
+  /* Open the notmuch database, preferring the config-aware entry point.
+   *
+   * Since notmuch 0.32 database.mail_root may point somewhere other than
+   * database.path, and only notmuch_database_open_with_config () reads it.
+   * The older notmuch_database_open () assumes the mail lives underneath the
+   * database path, so with a split configuration every message resolves to a
+   * filename that does not exist and no message body can be loaded.
+   */
+  static notmuch_status_t open_database (
+      const path & path_db,
+      notmuch_database_mode_t mode,
+      notmuch_database_t ** nm_db)
+  {
+# ifdef HAVE_NOTMUCH_OPEN_WITH_CONFIG
+    char * error_message = NULL;
+
+    notmuch_status_t s = notmuch_database_open_with_config (
+        path_db.empty () ? NULL : path_db.c_str (),
+        mode,
+        astroid->notmuch_config_path ().c_str (),
+        NULL, /* profile: implied by the config file */
+        nm_db,
+        &error_message);
+
+    if (error_message != NULL) {
+      if (s != NOTMUCH_STATUS_SUCCESS) {
+        LOG (error) << "db: " << error_message;
+      }
+      free (error_message);
+    }
+
+    return s;
+# else
+    return notmuch_database_open (path_db.c_str (), mode, nm_db);
+# endif
+  }
+
   std::atomic<int>          Db::read_only_dbs_open;
   std::mutex                Db::db_open;
   std::condition_variable   Db::dbs_open;
@@ -55,13 +92,19 @@ namespace Astroid {
     try {
       db_path = ustring (config.get<string> ("database.path"));
     } catch (const boost::property_tree::ptree_bad_path &ex) {
+# ifndef HAVE_NOTMUCH_OPEN_WITH_CONFIG
       throw database_error ("db: error: no database path specified");
+# endif
+      /* notmuch works this out from the config (or its XDG default) */
     }
 
-    LOG (info) << "db path: " << db_path;
-
-    path_db = Utils::expand (path (db_path));
-    path_db = absolute (path_db);
+    if (!db_path.empty ()) {
+      path_db = Utils::expand (path (db_path));
+      path_db = absolute (path_db);
+      LOG (info) << "db path: " << path_db.c_str ();
+    } else {
+      LOG (info) << "db path: taken from notmuch config";
+    }
 
     ustring excluded_tags_s;
     try {
@@ -126,8 +169,8 @@ namespace Astroid {
      * it is done.
      */
     do {
-      s = notmuch_database_open (
-        path_db.c_str(),
+      s = open_database (
+        path_db,
         notmuch_database_mode_t::NOTMUCH_DATABASE_MODE_READ_WRITE,
         &nm_db);
 
@@ -165,8 +208,8 @@ namespace Astroid {
     int time = 0;
 
     do {
-      s = notmuch_database_open (
-          path_db.c_str(),
+      s = open_database (
+          path_db,
           notmuch_database_mode_t::NOTMUCH_DATABASE_MODE_READ_ONLY,
           &nm_db);
 

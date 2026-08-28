@@ -58,6 +58,10 @@ namespace Astroid {
       ptree notmuch_config;
       bool has_notmuch_config;
 
+      /* the file notmuch_config was read from. notmuch needs this to
+       * resolve database.mail_root itself, see Db::Db (). */
+      bfs::path notmuch_config_path;
+
       const int CONFIG_VERSION = 11;
 
     private:
