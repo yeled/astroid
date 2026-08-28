@@ -129,18 +129,19 @@ AstroidExtension::AstroidExtension (
   Gio::init ();
   logging::add_common_attributes ();
 
-  /* load attachment icon */
-  Glib::RefPtr<Gtk::IconTheme> theme = Gtk::IconTheme::get_default();
-  attachment_icon = theme->load_icon (
-      "mail-attachment-symbolic",
-      ATTACHMENT_ICON_WIDTH,
-      Gtk::ICON_LOOKUP_USE_BUILTIN );
+  /* load attachment and marked icons
+   *
+   * We run in the WebKit web process, which has no GdkScreen. On current
+   * WebKitGTK that makes Gtk::IconTheme::get_default() return an empty
+   * refptr, and dereferencing it below takes down the whole web process
+   * before we reach the socket connect further down -- leaving the message
+   * view permanently blank. Gtk::IconTheme::create() is not bound to a
+   * screen and resolves icons from the usual search path regardless.
+   */
+  Glib::RefPtr<Gtk::IconTheme> theme = Gtk::IconTheme::create ();
 
-  /* load marked icon */
-  marked_icon = theme->load_icon (
-      "object-select-symbolic",
-      ATTACHMENT_ICON_WIDTH,
-      Gtk::ICON_LOOKUP_USE_BUILTIN );
+  attachment_icon = load_theme_icon (theme, "mail-attachment-symbolic");
+  marked_icon     = load_theme_icon (theme, "object-select-symbolic");
 
   /* retrieve socket address */
   gsize sz;
@@ -1403,6 +1404,31 @@ void AstroidExtension::insert_attachments (
 
   if (attachments > 0)
     set_attachment_icon (div_message);
+}
+
+refptr<Gdk::Pixbuf> AstroidExtension::load_theme_icon (
+    refptr<Gtk::IconTheme> theme,
+    const ustring & name)
+{
+  try {
+
+    return theme->load_icon (name, ATTACHMENT_ICON_WIDTH,
+        Gtk::ICON_LOOKUP_USE_BUILTIN);
+
+  } catch (const Glib::Error &e) {
+
+    /* A missing icon must not be fatal: both icons are dereferenced
+     * unconditionally while rendering, so hand back a blank pixbuf rather
+     * than an empty refptr. The message itself still renders. */
+    LOG (error) << "ext: could not load icon '" << name << "': " << e.what ()
+                << " - using a blank icon.";
+
+    auto blank = Gdk::Pixbuf::create (Gdk::COLORSPACE_RGB, true, 8,
+        ATTACHMENT_ICON_WIDTH, ATTACHMENT_ICON_WIDTH);
+    blank->fill (0x00000000);
+
+    return blank;
+  }
 }
 
 void AstroidExtension::set_attachment_icon (

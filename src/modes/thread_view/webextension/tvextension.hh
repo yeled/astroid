@@ -146,6 +146,9 @@ class AstroidExtension {
 
     static const int ATTACHMENT_ICON_WIDTH = 35;
 
+    refptr<Gdk::Pixbuf> load_theme_icon (refptr<Gtk::IconTheme> theme,
+        const ustring & name);
+
     void load_marked_icon (WebKitDOMHTMLElement * div_message);
     void set_attachment_icon (WebKitDOMHTMLElement * div_message);
 
