@@ -346,6 +346,10 @@ namespace Astroid {
     return m_config->notmuch_config;
   }
 
+  std::string Astroid::notmuch_config_path () const {
+    return m_config->notmuch_config_path.string ();
+  }
+
   const StandardPaths& Astroid::standard_paths() const {
     return m_config->std_paths;
   }

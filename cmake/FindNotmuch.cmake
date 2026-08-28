@@ -67,6 +67,11 @@ set (CMAKE_REQUIRED_INCLUDES ${Notmuch_INCLUDE_DIR})
 set (CMAKE_REQUIRED_LIBRARIES ${Notmuch_LIBRARY})
 check_symbol_exists (notmuch_database_index_file notmuch.h Notmuch_INDEX_FILE_API)
 
+# notmuch_database_open_with_config() API presence (notmuch >= 0.32). Only this
+# entry point knows about database.mail_root, which since then may point
+# somewhere other than database.path.
+check_symbol_exists (notmuch_database_open_with_config notmuch.h Notmuch_OPEN_WITH_CONFIG_API)
+
 # GMime version notmuch was linked against
 include (GetPrerequisites)
 GET_PREREQUISITES(${Notmuch_LIBRARY} _notmuch_prerequisites 0 0 "" "")
